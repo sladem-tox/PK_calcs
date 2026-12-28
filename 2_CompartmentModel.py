@@ -31,15 +31,13 @@ def _(mo):
     `Page by Dr Slade Matthews, The University of Sydney, 2024`
     · converted to marimo from the [original Colab notebook](https://github.com/sladem-tox/PK_calcs/blob/main/2_CompartmentModel.ipynb)
 
-    For the two compartment model there are **two differential equations** that describe the disposition of the drug:
+    Let $M_1$ and $M_2$ be the drug amounts in the central and peripheral compartments. We plot the central concentration $C_1=M_1/V_1$ and the scaled peripheral amount $S_2=M_2/V_1$. The latter is not the peripheral concentration, which would be $M_2/V_2$.
 
-    The first describes the change in concentration in the central compartment (C_1):
+    An IV bolus is represented by the initial values $C_1(0^+)=D/V_1$ and $S_2(0^+)=0$. After the bolus, the model is:
 
-    $$\text{Equation 1:} \quad \frac{dC_1}{dt} = - (k_{10} + k_{12}) C_1 + k_{21} C_2 + \frac{D}{V_1} \delta(t)$$
+    $$\text{Equation 1:}\quad \frac{dC_1}{dt}=-(k_{10}+k_{12})C_1+k_{21}S_2$$
 
-    The second equation describes the change in concentration in the peripheral compartment (C_2):
-
-    $$\text{Equation 2:} \quad \frac{dC_2}{dt} = k_{12} C_1 - k_{21} C_2$$
+    $$\text{Equation 2:}\quad \frac{dS_2}{dt}=k_{12}C_1-k_{21}S_2$$
     """)
     return
 
@@ -47,11 +45,11 @@ def _(mo):
 @app.cell
 def _(np, plt, solve_ivp):
     # Define the differential equations for the 2-compartment model
-    def two_compartment_model(t, C, k10, k12, k21, D, V1):
-        C1, C2 = C  # C1 is central compartment, C2 is peripheral compartment
-        dC1_dt = -(k10 + k12) * C1 + k21 * C2 + (D / V1 if t == 0 else 0)  # Dose only at t=0
-        dC2_dt = k12 * C1 - k21 * C2
-        return [dC1_dt, dC2_dt]
+    def two_compartment_model(t, state, k10, k12, k21):
+        C1, S2 = state
+        dC1_dt = -(k10 + k12) * C1 + k21 * S2
+        dS2_dt = k12 * C1 - k21 * S2
+        return [dC1_dt, dS2_dt]
 
     # Parameters
     _k10 = 0.1  # Elimination rate constant from central compartment
@@ -60,8 +58,8 @@ def _(np, plt, solve_ivp):
     _D = 100  # Dose (mg)
     _V1 = 10  # Volume of central compartment (L)
 
-    # Initial conditions: No drug in the system at the start
-    _initial_conditions = [0, 0]
+    # Initial conditions immediately after a fictional IV bolus
+    _initial_conditions = [_D / _V1, 0.0]
 
     # Time span for the simulation
     _t_span = (0, 48)  # Simulate for 48 hours
@@ -72,15 +70,15 @@ def _(np, plt, solve_ivp):
         two_compartment_model,
         _t_span,
         _initial_conditions,
-        args=(_k10, _k12, _k21, _D, _V1),
+        args=(_k10, _k12, _k21),
         t_eval=_t_eval,
     )
 
     plt.figure(figsize=(10, 6))
     plt.plot(_solution.t, _solution.y[0], label="Central Compartment (C1)", color="blue")
-    plt.plot(_solution.t, _solution.y[1], label="Peripheral Compartment (C2)", color="orange")
+    plt.plot(_solution.t, _solution.y[1], label="Peripheral amount / V1 (S2)", color="orange")
     plt.xlabel("Time (hours)")
-    plt.ylabel("Concentration (mg/L)")
+    plt.ylabel("Amount / central volume (mg/L)")
     plt.title("2-Compartment Pharmacokinetic Model")
     plt.grid(True)
     plt.legend()
@@ -91,15 +89,15 @@ def _(np, plt, solve_ivp):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The concentrations C_1(t) and C_2(t) can be determined using the analytical solutions (via Laplace transforms) to the differential equations of the 2-compartment model:
+    For distinct decay rates, the analytical solutions for central concentration and scaled peripheral amount are:
 
-    $$\text{Equation 2:} \quad C_1(t) = A e^{-\alpha t} + B e^{-\beta t}$$
+    $$\text{Equation 3:}\quad C_1(t)=A e^{-\alpha t}+B e^{-\beta t}$$
 
-    $$\text{Equation 3:} \quad C_2(t) = \frac{A \cdot k_{12}}{\alpha - k_{21}} e^{-\alpha t} + \frac{B \cdot k_{12}}{\beta - k_{21}} e^{-\beta t}$$
+    $$\text{Equation 4:}\quad S_2(t)=\frac{A k_{12}}{k_{21}-\alpha}e^{-\alpha t}+\frac{B k_{12}}{k_{21}-\beta}e^{-\beta t}$$
 
-    Since we are usually most concerned with the concentration in the plasma, we primarily use the first equation, which solves for C_1.
+    $A+B=D/V_1$. The two peripheral terms cancel at $t=0$, giving the initial value $S_2(0)=0$.
 
-    In the code below we just call this plasma concentration. But we need several parameters in order to plot the concentration-time curve for an IV bolus with 2 compartments. Namely, we need: **D**:dose (mg), **V1** (volume of distribution of the central compartment (L), **alpha** (rate constant alpha (hr^-1), **beta** (rate constant beta (hr^-1) and **k_21** (transfer rate constant from peripheral compartment back to central compartment hr^-1).
+    In the worked example below, the mass input is in micrograms and $V_1$ is in litres, so $A$ and $B$ are in micrograms per litre (numerically equal to nanograms per millilitre).
 
     The terms A, B, alpha, and beta are derived during the integration process and are functions of parameters: k12, k21, kel, dose, and V1.
 
@@ -121,7 +119,7 @@ def _(mo):
 
     These formulae can be greatly simplified.
 
-    The alpha term determines the speed of movement during the initial absorption phase while the beta parameter determines the speed of the elimination phase.
+    After an IV bolus there is no absorption phase. The faster component reflects distribution; the slower component dominates terminal decline.
 
     The other two macro constants are A and B. These can be calculated once **alpha** and **beta** are calculated as above and also using **dose**, **V1** (volume of distribution in central compartment) and the microconstant **k_21**.
 
@@ -145,12 +143,12 @@ def _(mo):
 @app.cell
 def _():
     # Provide micro-rate values
-    # Here we use the values for Digoxin for a 70kg normal from Shargel.
+    # Digoxin teaching example from Shargel, 7th ed., Table 5-4; not a dosing recommendation.
     k_el = 0.18
     k_12 = 1.02
     k_21 = 0.15
     # Also provide dose and V1
-    D = 3.6 * 70  # Dose in mg
+    D = 3.6 * 70  # Table 5-4: micrograms/kg × kg = micrograms
     V1 = 0.78 * 70  # Volume of distribution in central compartment in L
     return D, V1, k_12, k_21, k_el
 
@@ -173,14 +171,14 @@ def _(D, V1, alpha, beta, k_21, mo):
     # Calculate A and B given dose, V1 above, and having calculated alpha and beta.
     A = (D * (alpha - k_21)) / (V1 * (alpha - beta))
     B = (D * (k_21 - beta)) / (V1 * (alpha - beta))
-    mo.md(f"A = **{A:.2f}**  \nB = **{B:.2f}**")
+    mo.md(f"A = **{A:.2f} µg/L**  \nB = **{B:.2f} µg/L**")
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Possible values of A, B, alpha, beta that should give a good curve are set as the slider defaults below. Move them to see how each macro-constant shapes the curve.
+    The sliders are an independent illustration using arbitrary A and B values in mg/L, not the digoxin example. Move them to see how each macro-constant shapes the curve.
     """)
     return
 
@@ -237,7 +235,7 @@ def _(C1, curve_params):
 
 
 @app.cell
-def _(C1_values, D, V1, curve_params, mo, plt, t):
+def _(C1_values, curve_params, mo, plt, t):
     # Now present the plot on a log-linear scale to show deviation from a straight line.
     plt.figure(figsize=(10, 6))
     plt.plot(t, C1_values, label=r"$C(t) = A e^{-\alpha t} + B e^{-\beta t}$", color="blue", linewidth=2)
@@ -254,7 +252,7 @@ def _(C1_values, D, V1, curve_params, mo, plt, t):
         [
             plt.gca(),
             mo.md(
-                f"Curve parameters: Dose = {D:.2f}, V1 = {V1:.2f}, A = {_p['A']:.2f}, B = {_p['B']:.2f}, "
+                f"Illustrative curve: A = {_p['A']:.2f} mg/L, B = {_p['B']:.2f} mg/L, "
                 f"alpha = {_p['alpha']:.2f}, beta = {_p['beta']:.2f}"
             ),
         ]
