@@ -31,11 +31,15 @@ def _(mo):
     `Page by Dr Slade Matthews, The University of Sydney, 2024`
     · converted to marimo from the [original Colab notebook](https://github.com/sladem-tox/PK_calcs/blob/main/2_CompartmentModel.ipynb)
 
+    For the two compartment model there are **two differential equations** that describe the disposition of the drug:
+
     Let $M_1$ and $M_2$ be the drug amounts in the central and peripheral compartments. We plot the central concentration $C_1=M_1/V_1$ and the scaled peripheral amount $S_2=M_2/V_1$. The latter is not the peripheral concentration, which would be $M_2/V_2$.
 
-    An IV bolus is represented by the initial values $C_1(0^+)=D/V_1$ and $S_2(0^+)=0$. After the bolus, the model is:
+    An IV bolus is represented by the initial values $C_1(0^+)=D/V_1$ and $S_2(0^+)=0$. After the bolus, the first equation describes the change in concentration in the central compartment ($C_1$):
 
     $$\text{Equation 1:}\quad \frac{dC_1}{dt}=-(k_{10}+k_{12})C_1+k_{21}S_2$$
+
+    The second equation describes the change in peripheral amount scaled by central volume ($S_2$):
 
     $$\text{Equation 2:}\quad \frac{dS_2}{dt}=k_{12}C_1-k_{21}S_2$$
     """)
@@ -58,7 +62,7 @@ def _(np, plt, solve_ivp):
     _D = 100  # Dose (mg)
     _V1 = 10  # Volume of central compartment (L)
 
-    # Initial conditions immediately after a fictional IV bolus
+    # Initial conditions: All drug is in the central compartment immediately after the IV bolus
     _initial_conditions = [_D / _V1, 0.0]
 
     # Time span for the simulation
@@ -89,13 +93,15 @@ def _(np, plt, solve_ivp):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    For distinct decay rates, the analytical solutions for central concentration and scaled peripheral amount are:
+    The central concentration $C_1(t)$ and scaled peripheral amount $S_2(t)$ can be determined using the analytical solutions (via Laplace transforms) to the differential equations of the 2-compartment model:
 
     $$\text{Equation 3:}\quad C_1(t)=A e^{-\alpha t}+B e^{-\beta t}$$
 
     $$\text{Equation 4:}\quad S_2(t)=\frac{A k_{12}}{k_{21}-\alpha}e^{-\alpha t}+\frac{B k_{12}}{k_{21}-\beta}e^{-\beta t}$$
 
     $A+B=D/V_1$. The two peripheral terms cancel at $t=0$, giving the initial value $S_2(0)=0$.
+
+    Since we are usually most concerned with the concentration in the plasma, we primarily use the first equation, which solves for $C_1$.
 
     In the worked example below, the mass input is in micrograms and $V_1$ is in litres, so $A$ and $B$ are in micrograms per litre (numerically equal to nanograms per millilitre).
 
@@ -119,7 +125,7 @@ def _(mo):
 
     These formulae can be greatly simplified.
 
-    After an IV bolus there is no absorption phase. The faster component reflects distribution; the slower component dominates terminal decline.
+    The alpha term describes the faster initial distribution phase, while the beta term describes the slower terminal phase.
 
     The other two macro constants are A and B. These can be calculated once **alpha** and **beta** are calculated as above and also using **dose**, **V1** (volume of distribution in central compartment) and the microconstant **k_21**.
 
@@ -143,12 +149,12 @@ def _(mo):
 @app.cell
 def _():
     # Provide micro-rate values
-    # Digoxin teaching example from Shargel, 7th ed., Table 5-4; not a dosing recommendation.
+    # Here we use the values for Digoxin for a 70kg normal from Shargel.
     k_el = 0.18
     k_12 = 1.02
     k_21 = 0.15
     # Also provide dose and V1
-    D = 3.6 * 70  # Table 5-4: micrograms/kg × kg = micrograms
+    D = 3.6 * 70  # Dose in µg (3.6 µg/kg × 70 kg)
     V1 = 0.78 * 70  # Volume of distribution in central compartment in L
     return D, V1, k_12, k_21, k_el
 
@@ -178,7 +184,7 @@ def _(D, V1, alpha, beta, k_21, mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The sliders are an independent illustration using arbitrary A and B values in mg/L, not the digoxin example. Move them to see how each macro-constant shapes the curve.
+    Possible values of A, B, alpha, beta that should give a good curve are set as the slider defaults below. These are illustrative values (A and B in mg/L), separate from the digoxin example. Move them to see how each macro-constant shapes the curve.
     """)
     return
 
